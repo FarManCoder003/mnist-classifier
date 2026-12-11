@@ -1,0 +1,8 @@
+# Core dependencies for training, evaluation, inference, and CLIP experiments.
+# Tested on Python 3.14.7 (torch 2.15.0, torchvision 0.29.2, transformers 5.27.0).
+torch>=2.0.0
+torchvision>=0.15.0
+matplotlib>=3.8.0
+pillow>=10.0.0
+transformers>=5.0.0
+numpy>=1.26.0
