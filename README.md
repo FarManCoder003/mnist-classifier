@@ -64,11 +64,18 @@ Evaluated head-to-head on the exact same **10,000 MNIST test images** (`evaluati
 | **Both incorrect** | 44 | 0.44% |
 | **Total** | **10,000** | **100.00%** |
 
-### External Handwritten-Digit Image Testing (Preliminary Qualitative Check)
+### External Handwritten-Digit Image Testing & Preprocessing Validation
 
-- **Scope**: Six external handwritten-digit images were tested manually with the trained CNN (`inference/predict_image.py`), preprocessing each image by converting to grayscale, inverting white-background/dark-ink images to black-background/light-ink, and resizing to `28 x 28`.
-- **Result**: All **6** manual test predictions were correct. Five sample images (`1.jpg`, `2.jpg`, `4.jpg`, `7.jpg`, `9.jpg`) are included in `test_images/`.
-- **Important Caveat**: This is **preliminary qualitative testing**, not a statistically representative accuracy measurement.
+- **Production Default Preprocessing (`--preprocess mnist`, validated `e_row_p15`)**: Reuses `experiments.cnn.preprocessing_refined.preprocess_mnist_refined()` with:
+  1. Grayscale conversion (`L`).
+  2. Automatic background polarity detection (invert when outer 1-pixel border median `> 127.5`).
+  3. Row-wise `15th`-percentile horizontal baseline subtraction (`row_p15`, active for `width >= 32`) to suppress full-width notebook lines while preserving digit crossbars.
+  4. Otsu-guided `p98` background floor and `p98` foreground ceiling contrast normalisation (`[0, 1]`).
+  5. Foreground thresholding (`norm > 0.15`) + solid edge border-bar stripping (`fill_ratio >= 0.80`) + 8-connected component filtering (`min_rel_area=0.05`, `min_abs_area=3`, detached horizontal rule filter).
+  6. Tight bounding-box crop -> aspect-ratio-preserving `LANCZOS` resize (`max(H, W) = 20` px) -> placement on a `28 x 28` black canvas -> integer center-of-mass alignment to `(13.5, 13.5)`.
+- **Synthetic Robustness Benchmark (`N = 1,000` stratified MNIST test images, `seed = 42`)**: Across 10 external-style synthetic conditions (`112 x 112` polarity, scale, translation, whitespace, ruled notebook lines, reduced contrast, Gaussian noise, JPEG compression, realistic paper combo), `e_row_p15` achieved **97.62%** macro-average accuracy (**97.68%** across all 12 conditions, **98.00%** on native MNIST, **97.50%** on `notebook_lines`, **97.00%** on `realistic_paper_combo`), compared to **61.28%** external mean for the original `--preprocess baseline` (invert + direct `28 x 28` resize). Full tables are in [docs/preprocessing_refinement_study.md](docs/preprocessing_refinement_study.md).
+- **Genuine External Image Check (Qualitative Only)**: Five preserved external images (`narrow_digit_1.jpg`, `curved_digit_2.jpg`, `digit_4_with_a_open_top.jpg`, `digit_7_with_a_crossbar.jpg`, `digit_9.jpg`) are in `test_images/`. All **5** are classified correctly by both `--preprocess mnist` and `--preprocess baseline`, and **6** images were originally tested manually with all 6 predicted correctly.
+- **Synthetic vs. Genuine Handwriting Distinction**: Synthetic robustness accuracy (`97.62%`) measures perturbation invariance on MNIST-derived shapes, **not** genuine external handwriting accuracy. Two files in `test_images/` (`narrow_digit_1.jpg`, `digit_9.jpg`) are watermarked stock graphics (`digit_9.jpg` is a seven-segment display), so `test_images/` is a qualitative artefact check rather than a benchmark. To evaluate clean genuine handwritten images, use `experiments/cnn/evaluate_handwriting.py`.
 
 ---
 
@@ -84,7 +91,8 @@ Evaluated head-to-head on the exact same **10,000 MNIST test images** (`evaluati
 
 - **Why ViT trailed CNN (`95.93%` vs. `98.77%`)**: Likely reflects the lack of convolutional spatial inductive bias, small model/epoch budget (1 encoder block, 38,602 parameters, 5 epochs), and absence of data augmentation — this architectural explanation is a hypothesis rather than a controlled ablation result.
 - **Why CLIP zero-shot underperformed**: CLIP was pretrained on natural web image-text pairs (with `224 x 224` RGB inputs), whereas MNIST consists of low-resolution `28 x 28` centred grayscale strokes; furthermore, zero-shot softmax probabilities depend on the candidate prompt set and learned logit scale (explored in `experiments/clip/`).
-- **External image fragility**: Because `inference/predict_image.py` directly inverts and resizes the entire image to `28 x 28` without bounding-box cropping, centring, contrast normalisation, or stroke-thickness standardisation, accuracy on arbitrary real-world photos with uneven lighting, shadows, or off-centre digits is not guaranteed.
+- **External image preprocessing limitations**: While `--preprocess mnist` (`e_row_p15`) handles clean, low-contrast, noisy, off-centre, inverted, and horizontally ruled inputs much more reliably than `--preprocess baseline`, `row_p15` assumes ruled lines are approximately horizontal (lines tilted beyond a few degrees cross multiple rows), strong uneven shadows/lighting gradients are not locally normalised, and CNN softmax outputs remain **uncalibrated model scores** rather than calibrated probabilities.
+- **Native MNIST evaluation separation**: Native `28 x 28` MNIST evaluation (`evaluation/evaluate_cnn.py`, `98.77%`) uses raw `transforms.ToTensor()` directly; external preprocessing (`--preprocess mnist`, `98.00%` on native MNIST) is intentionally scoped only to external-image inference (`inference/predict_image.py`).
 
 ---
 
@@ -164,17 +172,21 @@ python evaluation/compare_clip_cnn_errors.py
 ### 3. Run Handwritten-Image Inference (Primary CNN Model)
 
 ```bash
-# Predict a sample image with interactive matplotlib visualisation
-python inference/predict_image.py --image test_images/1.jpg
+# Predict a sample image with the default MNIST-aligned preprocessing (e_row_p15)
+python inference/predict_image.py --image test_images/digit_7_with_a_crossbar.jpg
 
 # Run headless / CLI-only without opening a plot window
-python inference/predict_image.py --image test_images/7.jpg --no-plot
+python inference/predict_image.py --image test_images/digit_4_with_a_open_top.jpg --no-plot
+
+# Compare with the original baseline preprocessing (invert + direct 28x28 resize)
+python inference/predict_image.py --image test_images/digit_7_with_a_crossbar.jpg --preprocess baseline --no-plot
 ```
 
 Optional flags for `inference/predict_image.py`:
-- `--image`: Path to a handwritten-digit image (default: `test_images/1.jpg`)
+- `--image`: Path to a handwritten-digit image (default: `test_images/digit_7_with_a_crossbar.jpg`)
 - `--checkpoint`: Path to CNN weights (default: `checkpoints/mnist_cnn.pth`)
-- `--no-plot`: Print predicted digit and class probabilities without rendering a matplotlib window
+- `--preprocess`: Preprocessing pipeline — `mnist` (default, validated `e_row_p15` pipeline) or `baseline` (original invert + `28 x 28` resize)
+- `--no-plot`: Print predicted digit and softmax scores without rendering a matplotlib window
 
 To run FNN inference on an MNIST test-set sample:
 
@@ -201,7 +213,9 @@ mnist-classifier/
 │   ├── mnist_vit.pth                  # Trained ViT checkpoint (0.15 MB)
 │   └── clip_linear_classifier.pth     # Trained CLIP linear probe head (0.02 MB)
 ├── docs/
-│   └── experiments_overview.md        # Detailed guide to every script & experiment
+│   ├── experiments_overview.md        # Detailed guide to every script & experiment
+│   ├── preprocessing_refinement_study.md  # Experiments D, E & 7-way combined evaluation
+│   └── preprocessing_robustness_study.md  # Experiments A, B & C robustness study
 ├── evaluation/
 │   ├── compare_clip_cnn_errors.py
 │   ├── compare_parameters.py
@@ -213,7 +227,7 @@ mnist-classifier/
 │   └── evaluate_vit.py
 ├── experiments/
 │   ├── clip/                          # Contrastive learning, zero-shot, prompt & layer analyses
-│   ├── cnn/                           # Convolutional feature map visualisation
+│   ├── cnn/                           # Feature maps & preprocessing robustness experiments
 │   ├── fnn/                           # Tensor intro, DataLoader check, error inspection
 │   └── vit/
 │       ├── analysis/                  # Attention maps, patch similarity & PCA
@@ -229,12 +243,12 @@ mnist-classifier/
 │   └── vit.py                         # VisionTransformer
 ├── results/
 │   └── .gitkeep                       # Directory for saved plots and experiment outputs
-├── test_images/                       # Sample external handwritten-digit images (5 files)
-│   ├── 1.jpg
-│   ├── 2.jpg
-│   ├── 4.jpg
-│   ├── 7.jpg
-│   └── 9.jpg
+├── test_images/                       # Sample external images (5 files; qualitative checks)
+│   ├── curved_digit_2.jpg
+│   ├── digit_4_with_a_open_top.jpg
+│   ├── digit_7_with_a_crossbar.jpg
+│   ├── digit_9.jpg
+│   └── narrow_digit_1.jpg
 └── training/
     ├── train_clip_linear_probe.py
     ├── train_cnn.py
@@ -248,8 +262,8 @@ mnist-classifier/
 
 ## Future Development Roadmap
 
-- **Robust External Preprocessing**: Add automatic thresholding, bounding-box cropping, aspect-ratio-preserving padding, and centre-of-mass alignment to `inference/predict_image.py` to better match MNIST normalisation on arbitrary photos.
+- **Extended External Preprocessing**: Add deskewing / local illumination normalisation to handle tilted notebook lines and heavy camera shadows on real photos.
 - **Controlled Ablations & Seeds**: Standardise random seeds, validation splits, data augmentation, and learning-rate schedules across FNN, CNN, and ViT experiments to enable controlled comparisons.
 - **Automated Plot Exporting**: Add `--save-dir results/` options to confusion matrix, feature-map, attention, and CLIP layer-analysis scripts.
-- **Expanded Out-of-Distribution Evaluation**: Build a larger, systematically labelled external handwritten-digit evaluation set beyond the initial 6 manual test images.
+- **Expanded Out-of-Distribution Evaluation**: Collect a clean, non-watermarked genuine external handwritten-digit benchmark and evaluate it with `experiments/cnn/evaluate_handwriting.py`.
 - **Interactive Inference Demo**: Package the primary CNN inference pipeline into a lightweight web interface or API in a future milestone.

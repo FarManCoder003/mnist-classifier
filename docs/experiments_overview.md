@@ -37,7 +37,7 @@ This repository preserves the progressive learning and experimental scripts crea
 
 | Script | Description |
 |---|---|
-| `inference/predict_image.py` | Primary CNN inference script for external handwritten-digit photos (`--image`, `--checkpoint`, `--no-plot`). |
+| `inference/predict_image.py` | Primary CNN inference script for external handwritten-digit photos (`--image`, `--checkpoint`, `--preprocess {mnist,baseline}` defaulting to `mnist` = `e_row_p15`, `--no-plot`). |
 | `inference/predict_mnist_fnn.py` | Runs single-sample FNN prediction and probability bar chart on an MNIST test image. |
 
 ## 5. Foundations & FNN Experiments (`experiments/fnn/`)
@@ -53,6 +53,14 @@ This repository preserves the progressive learning and experimental scripts crea
 | Script | Description |
 |---|---|
 | `experiments/cnn/feature_maps.py` | Visualises the 16 first-layer and 32 second-layer convolutional activation maps on a test digit. |
+| `experiments/cnn/compare_preprocessing.py` | Compares baseline preprocessing against the initial MNIST-style pipeline (`preprocess_mnist_style`) on external images. |
+| `experiments/cnn/preprocessing_cc.py` | Experiment A: investigates 8-connected component filtering (`preprocess_mnist_style_cc`) while preserving multi-stroke digits. |
+| `experiments/cnn/synthetic_robustness.py` | Experiment B: evaluates 4 preprocessing methods across 12 synthetic conditions (`N=1,000`, `seed=42`). |
+| `experiments/cnn/evaluate_handwriting.py` | Experiment C: CLI for evaluating clean labelled genuine handwriting directories across preprocessing methods and exporting CSVs. |
+| `experiments/cnn/preprocessing_refined.py` | Implements Experiment D adaptive background estimators and Experiment E horizontal line suppression (`e_row_p15`, reused by `inference/predict_image.py`). |
+| `experiments/cnn/run_experiments_de.py` | Runs Experiments D, E, and the 7-way Combined Evaluation across 1,000 stratified MNIST test images and `test_images/`. |
+
+*(See [docs/preprocessing_robustness_study.md](preprocessing_robustness_study.md) and [docs/preprocessing_refinement_study.md](preprocessing_refinement_study.md) for full experimental results and methodology.)*
 
 ## 7. ViT Experiments (`experiments/vit/`)
 
