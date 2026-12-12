@@ -1,0 +1,11 @@
+# Production CPU-only dependencies for the MNIST FastAPI backend.
+# Tested versions in local environment:
+#   torch==2.15.0, numpy==2.5.5, pillow==13.0.0,
+#   fastapi==0.168.0, uvicorn==0.56.0, python-multipart==0.0.34
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.0.0,<3.0.0
+numpy>=1.26.0,<3.0.0
+pillow>=10.0.0,<14.0.0
+fastapi>=0.115.0,<1.0.0
+uvicorn>=0.30.0,<1.0.0
+python-multipart>=0.0.9,<1.0.0
