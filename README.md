@@ -1,6 +1,10 @@
 # MNIST Digit Classification & Representation Analysis
 
-An educational and experimental PyTorch machine learning repository exploring handwritten-digit classification across four model families — **Feedforward Neural Network (FNN)**, **Convolutional Neural Network (CNN)**, **Vision Transformer (ViT)**, and **Contrastive Language-Image Pretraining (CLIP)** — alongside representation analysis, error comparison, and external handwritten-digit image inference.
+An educational and experimental PyTorch machine learning repository exploring handwritten-digit classification across four model families — **Feedforward Neural Network (FNN)**, **Convolutional Neural Network (CNN)**, **Vision Transformer (ViT)**, and **Contrastive Language-Image Pretraining (CLIP)** — alongside representation analysis, error comparison, external handwritten-digit image inference, and a containerised FastAPI web demo.
+
+- **Live Demo (Render Free)**: https://mnist-classifier-8f3d.onrender.com *(deployed from commit `e0e9828`; free-tier instances spin down when idle, so initial requests may incur a cold-start delay with no guaranteed uptime or response-time SLA)*
+- **Primary Model**: `MNIST_CNN` (`206,922` parameters, **98.77%** verified MNIST test accuracy)
+- **Technologies Used**: PyTorch (CPU inference & training), NumPy, Pillow, FastAPI, Uvicorn, Vanilla HTML5/CSS3/JavaScript (`<canvas>`), Docker (`python:3.12-slim`), and Hugging Face `transformers` + `torchvision` (research/CLIP scripts)
 
 ## Research & Learning Objectives
 
@@ -235,15 +239,33 @@ pip install -r requirements-web.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Once running:
-- **Web Interface**: http://127.0.0.1:8000/
-- **OpenAPI / Swagger Docs**: http://127.0.0.1:8000/docs
+Once running locally (or against the live deployment at https://mnist-classifier-8f3d.onrender.com):
+- **Web Interface**: http://127.0.0.1:8000/ (Live: https://mnist-classifier-8f3d.onrender.com/)
+- **OpenAPI / Swagger Docs**: http://127.0.0.1:8000/docs (Live: https://mnist-classifier-8f3d.onrender.com/docs)
 - **API Endpoints**:
-  - `GET /api/health` — returns service status, model loading status (`MNIST_CNN`), device (`cpu`), and available preprocessing modes.
-  - `POST /api/predict` — accepts `multipart/form-data` (`file`, optional `preprocessing_mode` = `"mnist"` or `"baseline"`) and returns `predicted_digit`, 10 uncalibrated `scores` (`0`–`9`), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` PNG), and `model`.
+  - `GET /api/health` — returns service status (`"ok"` / `"unavailable"`), `model_loaded`, `model` (`"MNIST_CNN"`), `device` (`"cpu"`), and `preprocessing_modes` (`["mnist", "baseline"]`).
+  - `POST /api/predict` — accepts `multipart/form-data` (`file` in PNG/JPEG/WebP up to `5 MB` and `2048 x 2048 px`, plus optional `preprocessing_mode` = `"mnist"` [default, `e_row_p15`] or `"baseline"`). Returns `predicted_digit`, 10 uncalibrated softmax `scores` (`0`–`9`, not calibrated correctness probabilities), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` grayscale PNG), and `model`.
 
-- **Docker Deployment (CPU-only Container / Render Free Ready)**:
-  - **Files**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `exec uvicorn` bound to `0.0.0.0:${PORT:-8000}` with `--workers 1 --proxy-headers --limit-concurrency 2`, and `$PORT`-aware `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
+- **Example API Usage**:
+
+```bash
+# Check backend health and model status
+curl -s https://mnist-classifier-8f3d.onrender.com/api/health
+
+# Run CNN inference using the default MNIST-aligned preprocessing ('mnist' / e_row_p15)
+curl -s -X POST https://mnist-classifier-8f3d.onrender.com/api/predict \
+  -F "file=@test_images/digit_7_with_a_crossbar.jpg" \
+  -F "preprocessing_mode=mnist"
+
+# Compare with baseline preprocessing ('baseline')
+curl -s -X POST https://mnist-classifier-8f3d.onrender.com/api/predict \
+  -F "file=@test_images/digit_7_with_a_crossbar.jpg" \
+  -F "preprocessing_mode=baseline"
+```
+
+- **Docker & Render Deployment Architecture**:
+  - **Container**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `exec uvicorn` bound to `0.0.0.0:${PORT:-8000}` with `--workers 1 --proxy-headers --limit-concurrency 2`, `$PORT`-aware `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
+  - **Render Free Web Service**: Runs a single Uvicorn worker on CPU within Render Free's `512 MB` RAM limit, loading `checkpoints/mnist_cnn.pth` (`0.79 MB`) once at FastAPI `lifespan` startup and probing `/api/health`.
   - **Build and run commands**:
 
 ```bash
@@ -252,22 +274,24 @@ docker run --rm --memory=512m --memory-swap=512m --cpus=0.5 -e PORT=10000 -p 100
 ```
 
   - **Verification status**:
-    - **Verified locally (`.venv` & isolated clean virtualenv)**: FastAPI lifespan model loading, `GET /`, `GET /static/*`, `GET /api/health`, `GET /docs`, `POST /api/predict` on all 5 `test_images/` in both `mnist` and `baseline` modes, 40/40 pytest tests (`tests/test_inference.py` + `tests/test_api.py`), and browser error-state/recovery checks.
-    - **Verified in Linux container (`python:3.12-slim`) under 512 MB RAM (`PORT=10000`)**: Confirmed non-root `appuser`, `exec uvicorn` as PID 1, `healthy` Docker healthcheck, `GET /`, `/static/*`, `/api/health`, `2048 x 2048` prediction acceptance (`200`), `2049 x 2049` rejection (`400`), clean SIGTERM exit (`0`), and `284.4 MiB` cgroup peak memory with `OOMKilled=false`.
+    - **Local environment (`.venv` & isolated clean virtualenv)**: Verified FastAPI lifespan loading, `GET /`, `GET /static/*`, `GET /api/health`, `GET /docs`, `POST /api/predict` on all 5 `test_images/` in both modes, `40/40` pytest tests (`tests/test_inference.py` + `tests/test_api.py`), and browser error-state/recovery checks.
+    - **Linux Docker (`python:3.12-slim`, `512 MB` RAM, `PORT=10000`)**: Verified non-root `appuser`, `exec uvicorn` as PID 1, `healthy` Docker healthcheck, `GET /`, `/static/*`, `/api/health`, `2048 x 2048` prediction acceptance (`200`), `2049 x 2049` rejection (`400`), clean SIGTERM exit (`0`), `284.4 MiB` cgroup peak memory with `OOMKilled=false`, and `40/40` pytest tests inside the container when test fixtures are mounted.
+    - **Live Render (`https://mnist-classifier-8f3d.onrender.com`, commit `e0e9828`)**: Verified `GET /api/health` (`200`), `GET /` (`200`), `GET /static/styles.css` (`200`), `GET /static/app.js` (`200`), `GET /docs` (`200`), and all `10` sequential `POST /api/predict` requests across the `5` preserved `test_images/` (`mnist` and `baseline` modes: `10/10` expected digits matched, `10` scores summing to `1.000000`, `28 x 28` grayscale previews). *(Qualitative sanity check only — 5 preserved images do not constitute a statistically representative real-world accuracy benchmark.)*
 
 ### Deployment Platform Assessment
 
 | Option | CPU / Memory Fit | Free Tier & Cold Starts | Deployment & Maintenance | Portfolio Suitability |
 |---|---|---|---|---|
-| **Hugging Face Spaces (Docker)** *(Recommended)* | Matches `Dockerfile` (`cpu-basic`, 16 GB RAM, plenty for PyTorch CPU + ~0.79 MB checkpoint) | Free tier with sleep after inactivity; single container cold start loads `MNIST_CNN` once on startup | Very low — deploy directly from the repo `Dockerfile` + `.dockerignore` | Best fit for a public interactive ML portfolio demo |
-| **Conventional Python Container Host** (Render, Fly.io, Railway) | Supports `Dockerfile` / Uvicorn worker on CPU | Free tiers often cap RAM at 512 MB (tight for PyTorch CPU RSS) or sleep/trial-expire | Low — Git-connected Docker build | Viable if RAM >= 1 GB, otherwise tighter than HF Spaces |
-| **Vercel Frontend + Separate FastAPI Backend** | Splits static HTML/JS onto Vercel CDN while backend still needs a separate Python container host | Cross-origin requests require CORS config and separate uptime/sleep behaviour | Higher — two deployments, CORS, and API URL wiring | Unnecessary complexity given `static/` is lightweight and already served same-origin by FastAPI |
+| **Render Free (Docker)** *(Current Live Deployment)* | Runs within `512 MB` RAM using `--workers 1`, `--limit-concurrency 2`, single-threaded BLAS/OMP, and `2048 x 2048` cap (`284.4 MiB` measured peak) | Free tier sleeps after inactivity (cold start reloads PyTorch + checkpoint); initial requests have no uptime or latency SLA | Low — deploys directly from [Dockerfile](Dockerfile) + [.dockerignore](.dockerignore) | Active live portfolio demo |
+| **Hugging Face Spaces (Docker)** | `cpu-basic` (`16 GB` RAM) provides larger headroom if PyTorch workloads grow | Free tier with sleep after inactivity; single container cold start | Very low — deploys directly from [Dockerfile](Dockerfile) | Strong alternative if higher RAM headroom is needed |
+| **Vercel Frontend + Separate FastAPI Backend** | Splits static assets onto CDN while FastAPI still requires an external Python host | Cross-origin requests require CORS config and separate sleep/cold-start states | Higher — two deployments, CORS, and API URL wiring | Unnecessary complexity given `static/` is lightweight and served same-origin |
 
 ### Web & Deployment Limitations
 
-- No built-in HTTP rate limiting or reverse-proxy body cap beyond application-level 5 MB chunked read (`413`), `2048 x 2048` pixel decompression-bomb guard (`400`, sized for 512 MB RAM containers after a `4096 x 4096` input OOM-killed under a strict 512 MB cgroup limit), and Uvicorn `--limit-concurrency 2`; add proxy/edge rate limiting before exposing publicly.
-- Health pill (`GET /api/health`) is checked on page load only (no periodic background polling while idle).
-- Two preserved files in `test_images/` are watermarked stock graphics (`narrow_digit_1.jpg`, `digit_9.jpg`), and no open-source `LICENSE` file has been added yet.
+- **Cold starts & no SLA**: Render Free instances sleep after inactivity, causing temporary cold-start delays (and brief `503` responses on `/api/health` until `MNIST_CNN` finishes loading at startup); no guaranteed uptime or response-time SLA applies.
+- **Strict concurrency cap (`--limit-concurrency 2`) & `HEAD / -> 405`**: Intentional backpressure protects the `512 MB` RAM limit against concurrent large uploads (`Exceeded concurrency limit` warnings if burst traffic overlaps); `GET /` does not register `HEAD`, so external `HEAD /` probes receive `405` without affecting `GET /` or `/api/health`.
+- **Uncalibrated scores & qualitative samples**: Softmax values returned by `/api/predict` are raw uncalibrated scores, and the 5 `test_images/` files are a qualitative check (2 files — `narrow_digit_1.jpg` and `digit_9.jpg` — are watermarked stock graphics), not a statistical benchmark.
+- **No built-in rate limiting & licensing**: Only upload size (`5 MB`), pixel dimensions (`2048 x 2048`), and `--limit-concurrency 2` are enforced at the app layer; no open-source `LICENSE` file has been added yet.
 
 To run FNN inference on an MNIST test-set sample:
 
@@ -361,4 +385,4 @@ mnist-classifier/
 - **Controlled Ablations & Seeds**: Standardise random seeds, validation splits, data augmentation, and learning-rate schedules across FNN, CNN, and ViT experiments to enable controlled comparisons.
 - **Automated Plot Exporting**: Add `--save-dir results/` options to confusion matrix, feature-map, attention, and CLIP layer-analysis scripts.
 - **Expanded Out-of-Distribution Evaluation**: Collect a clean, non-watermarked genuine external handwritten-digit benchmark and evaluate it with `experiments/cnn/evaluate_handwriting.py`.
-- **Interactive Inference Demo**: Completed locally (`app/main.py` + `static/`); public cloud deployment (e.g., Hugging Face Spaces / Render) and Docker clean-room verification remain for a future deployment phase.
+- **Interactive Inference Demo**: Completed locally (`app/main.py` + `static/`), verified in a `512 MB` Linux Docker container, and deployed live on Render Free (`https://mnist-classifier-8f3d.onrender.com`). Adding a UI screenshot to the README and an open-source `LICENSE` remain for a future portfolio polish step.
