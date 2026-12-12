@@ -1,17 +1,22 @@
+from __future__ import annotations
+
 import argparse
 from pathlib import Path
 import sys
 
 import torch
 import torch.nn.functional as F
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from experiments.cnn.compare_preprocessing import preprocess_baseline
-from experiments.cnn.preprocessing_refined import preprocess_mnist_refined
+from inference.preprocessing import (
+    EmptyImageError,
+    ImageValidationError,
+    preprocess_image,
+)
 from models.cnn import MNIST_CNN
 
 CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints"
@@ -19,31 +24,83 @@ DEFAULT_IMAGE_PATH = PROJECT_ROOT / "test_images" / "digit_7_with_a_crossbar.jpg
 DEFAULT_CHECKPOINT_PATH = CHECKPOINTS_DIR / "mnist_cnn.pth"
 
 
-def preprocess_image(image: Image.Image, method: str) -> tuple[Image.Image, torch.Tensor]:
-    """Preprocess an external handwritten-digit image for MNIST_CNN inference."""
-    if method == "mnist":
-        out_pil, image_tensor, _ = preprocess_mnist_refined(
-            image,
-            bg_mode="p98",
-            line_mode="row_p15",
-            strip_border_bars=True,
-            use_cc=True,
-            min_rel_area=0.05,
-            min_abs_area=3,
-        )
-        return out_pil, image_tensor
-
-    if method == "baseline":
-        return preprocess_baseline(image)
-
-    raise ValueError(f"Unsupported preprocessing method: {method}")
-
-
 def resolve_input_path(path: Path) -> Path:
     """Resolve CLI path from CWD first, falling back to repository root."""
     if path.is_absolute() or path.exists():
         return path
     return PROJECT_ROOT / path
+
+
+def load_model(
+    checkpoint_path: Path | str = DEFAULT_CHECKPOINT_PATH,
+    device: str | torch.device = "cpu",
+) -> MNIST_CNN:
+    """Load the trained MNIST_CNN model onto the target device in evaluation mode."""
+    resolved_path = resolve_input_path(Path(checkpoint_path))
+    if not resolved_path.exists():
+        raise FileNotFoundError(f"Model checkpoint not found: {resolved_path}")
+
+    torch_device = torch.device(device)
+    model = MNIST_CNN().to(torch_device)
+    try:
+        state_dict = torch.load(resolved_path, map_location=torch_device, weights_only=True)
+    except TypeError:
+        state_dict = torch.load(resolved_path, map_location=torch_device)
+    model.load_state_dict(state_dict, strict=True)
+    model.eval()
+    return model
+
+
+def load_image(image_path: Path | str) -> Image.Image:
+    """Open and eagerly validate an external image file from disk."""
+    resolved_path = resolve_input_path(Path(image_path))
+    if not resolved_path.exists():
+        raise FileNotFoundError(f"Input image not found: {resolved_path}")
+
+    try:
+        with Image.open(resolved_path) as img:
+            img.load()
+            return img.copy()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ImageValidationError(
+            f"Unable to read valid image file '{resolved_path}': {exc}"
+        ) from exc
+
+
+def predict_pil_image(
+    image: Image.Image,
+    model: MNIST_CNN,
+    method: str = "mnist",
+    device: str | torch.device = "cpu",
+) -> dict:
+    """Preprocess a PIL image and run CNN inference, returning prediction and softmax scores."""
+    preprocessed_image, image_tensor = preprocess_image(image, method=method)
+
+    if tuple(image_tensor.shape) != (1, 1, 28, 28) or image_tensor.dtype != torch.float32:
+        raise ValueError(
+            f"Unexpected tensor shape/dtype: {tuple(image_tensor.shape)}, {image_tensor.dtype}"
+        )
+    t_min = float(image_tensor.min().item())
+    t_max = float(image_tensor.max().item())
+    if not torch.isfinite(image_tensor).all() or t_min < 0.0 or t_max > 1.0:
+        raise ValueError(f"Invalid model input tensor range: [{t_min}, {t_max}]")
+
+    torch_device = torch.device(device)
+    with torch.inference_mode():
+        logits = model(image_tensor.to(torch_device))
+        probs_tensor = F.softmax(logits, dim=1)[0].cpu()
+
+    probabilities = [float(p) for p in probs_tensor.tolist()]
+    predicted_digit = int(probs_tensor.argmax().item())
+
+    return {
+        "predicted_digit": predicted_digit,
+        "probabilities": probabilities,
+        "top_score": probabilities[predicted_digit],
+        "method": method,
+        "preprocessed_image": preprocessed_image,
+        "input_tensor": image_tensor,
+    }
 
 
 def main() -> None:
@@ -78,32 +135,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    device = torch.device("cpu")
-    image_path = resolve_input_path(args.image)
-    checkpoint_path = resolve_input_path(args.checkpoint)
+    try:
+        device = torch.device("cpu")
+        image_path = resolve_input_path(args.image)
+        model = load_model(args.checkpoint, device=device)
+        raw_image = load_image(image_path)
+        result = predict_pil_image(raw_image, model, method=args.preprocess, device=device)
+    except (FileNotFoundError, EmptyImageError, ImageValidationError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
-    if not image_path.exists():
-        raise FileNotFoundError(f"Input image not found: {image_path}")
-    if not checkpoint_path.exists():
-        raise FileNotFoundError(f"Model checkpoint not found: {checkpoint_path}")
-
-    # Load trained CNN
-    model = MNIST_CNN().to(device)
-    model.load_state_dict(
-        torch.load(checkpoint_path, map_location=device, weights_only=True)
-    )
-    model.eval()
-
-    # Load and preprocess image
-    raw_image = Image.open(image_path).convert("L")
-    preprocessed_image, image_tensor = preprocess_image(raw_image, args.preprocess)
-
-    if tuple(image_tensor.shape) != (1, 1, 28, 28):
-        raise ValueError(f"Unexpected model input shape: {tuple(image_tensor.shape)}")
+    image_tensor = result["input_tensor"]
     t_min = float(image_tensor.min().item())
     t_max = float(image_tensor.max().item())
-    if not torch.isfinite(image_tensor).all() or t_min < 0.0 or t_max > 1.0:
-        raise ValueError(f"Invalid model input tensor range: [{t_min}, {t_max}]")
 
     print("Image path:", image_path)
     print("Preprocessing method:", args.preprocess)
@@ -111,35 +155,27 @@ def main() -> None:
     print("Model input shape:", image_tensor.shape)
     print(f"Model input range: [{t_min:.4f}, {t_max:.4f}]")
 
-    # Predict
-    with torch.inference_mode():
-        logits = model(image_tensor.to(device))
-        probabilities = F.softmax(logits, dim=1)
-        predicted_digit = int(probabilities.argmax(dim=1).item())
-
-    # Display results (softmax scores are uncalibrated model scores)
-    print("\nPredicted digit:", predicted_digit)
+    print("\nPredicted digit:", result["predicted_digit"])
     print("\nClass probabilities (uncalibrated softmax scores):")
-    for digit, probability in enumerate(probabilities[0]):
-        print(f"Digit {digit}: {probability.item() * 100:.2f}%")
+    for digit, probability in enumerate(result["probabilities"]):
+        print(f"Digit {digit}: {probability * 100:.2f}%")
 
-    # Visualise input and prediction
     if not args.no_plot:
         import matplotlib.pyplot as plt
 
         plt.figure(figsize=(8, 4))
 
         plt.subplot(1, 2, 1)
-        plt.imshow(preprocessed_image, cmap="gray", vmin=0, vmax=255)
+        plt.imshow(result["preprocessed_image"], cmap="gray", vmin=0, vmax=255)
         plt.title(f"Preprocessed ({args.preprocess})")
         plt.axis("off")
 
         plt.subplot(1, 2, 2)
-        plt.bar(range(10), probabilities[0].cpu().numpy())
+        plt.bar(range(10), result["probabilities"])
         plt.xticks(range(10))
         plt.xlabel("Digit")
         plt.ylabel("Softmax score")
-        plt.title(f"Prediction: {predicted_digit}")
+        plt.title(f"Prediction: {result['predicted_digit']}")
 
         plt.tight_layout()
         plt.show()

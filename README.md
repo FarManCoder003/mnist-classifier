@@ -188,6 +188,17 @@ Optional flags for `inference/predict_image.py`:
 - `--preprocess`: Preprocessing pipeline — `mnist` (default, validated `e_row_p15` pipeline) or `baseline` (original invert + `28 x 28` resize)
 - `--no-plot`: Print predicted digit and softmax scores without rendering a matplotlib window
 
+Standalone preprocessing & validation ([inference/preprocessing.py](inference/preprocessing.py)):
+- **Decoupled runtime**: `inference/preprocessing.py` and `inference/predict_image.py` depend only on PyTorch, NumPy, and Pillow for inference (no `experiments.*`, `torchvision`, or `matplotlib` unless plotting).
+- **RGBA / transparency compositing**: `RGBA`, `LA`, and palette-based transparent PNGs (`P` with `transparency`) are composited onto an opaque white (`255`) background for dark/colored strokes (such as HTML5 canvas exports) or black (`0`) for white strokes before grayscale conversion.
+- **Empty-image validation**: Rejects fully transparent images, uniform/blank white or black canvases (`dynamic_range < 10.0` or `std < 1.5`), and blank ruled-paper images lacking digit foreground (`EmptyImageError`), rather than predicting arbitrary digits. *(Limitation: images containing strong non-digit ink clutter or heavy shadows/noise exceeding those contrast bounds will still pass to the classifier.)*
+
+Run the automated inference tests (requires `pytest`):
+
+```bash
+python -m pytest -v tests/test_inference.py
+```
+
 To run FNN inference on an MNIST test-set sample:
 
 ```bash
@@ -233,8 +244,9 @@ mnist-classifier/
 │       ├── analysis/                  # Attention maps, patch similarity & PCA
 │       └── components/                # Standalone ViT & attention building blocks
 ├── inference/
-│   ├── predict_image.py               # External handwritten-digit image CLI (CNN)
-│   └── predict_mnist_fnn.py           # MNIST test-sample prediction (FNN)
+│   ├── predict_image.py               # External handwritten-digit image CLI & reusable CNN helpers
+│   ├── predict_mnist_fnn.py           # MNIST test-sample prediction (FNN)
+│   └── preprocessing.py               # Standalone e_row_p15 & baseline preprocessing, RGBA & empty checks
 ├── models/
 │   ├── __init__.py
 │   ├── cnn.py                         # MNIST_CNN
@@ -249,6 +261,8 @@ mnist-classifier/
 │   ├── digit_7_with_a_crossbar.jpg
 │   ├── digit_9.jpg
 │   └── narrow_digit_1.jpg
+├── tests/
+│   └── test_inference.py              # Automated pytest suite for inference & preprocessing
 └── training/
     ├── train_clip_linear_probe.py
     ├── train_cnn.py
