@@ -2,7 +2,7 @@
 
 An educational and experimental PyTorch machine learning repository exploring handwritten-digit classification across four model families — **Feedforward Neural Network (FNN)**, **Convolutional Neural Network (CNN)**, **Vision Transformer (ViT)**, and **Contrastive Language-Image Pretraining (CLIP)** — alongside representation analysis, error comparison, external handwritten-digit image inference, and a containerised FastAPI web demo.
 
-- **Live Demo (Render Free)**: https://mnist-classifier-8f3d.onrender.com *(deployed from commit `e0e9828`; free-tier instances spin down when idle, so initial requests may incur a cold-start delay with no guaranteed uptime or response-time SLA)*
+- **Live Demo (Render Pro)**: https://mnist-classifier-8f3d.onrender.com *(deployed from commit `e0e9828`; free-tier instances spin down when idle, so initial requests may incur a cold-start delay with no guaranteed uptime or response-time SLA)*
 - **Primary Model**: `MNIST_CNN` (`206,922` parameters, **98.77%** verified MNIST test accuracy)
 - **Technologies Used**: PyTorch (CPU inference & training), NumPy, Pillow, FastAPI, Uvicorn, Vanilla HTML5/CSS3/JavaScript (`<canvas>`), Docker (`python:3.12-slim`), and Hugging Face `transformers` + `torchvision` (research/CLIP scripts)
 
