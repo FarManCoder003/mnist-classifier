@@ -193,11 +193,40 @@ Standalone preprocessing & validation ([inference/preprocessing.py](inference/pr
 - **RGBA / transparency compositing**: `RGBA`, `LA`, and palette-based transparent PNGs (`P` with `transparency`) are composited onto an opaque white (`255`) background for dark/colored strokes (such as HTML5 canvas exports) or black (`0`) for white strokes before grayscale conversion.
 - **Empty-image validation**: Rejects fully transparent images, uniform/blank white or black canvases (`dynamic_range < 10.0` or `std < 1.5`), and blank ruled-paper images lacking digit foreground (`EmptyImageError`), rather than predicting arbitrary digits. *(Limitation: images containing strong non-digit ink clutter or heavy shadows/noise exceeding those contrast bounds will still pass to the classifier.)*
 
-Run the automated inference tests (requires `pytest`):
+Run the automated inference and web API tests (requires `pytest`):
 
 ```bash
-python -m pytest -v tests/test_inference.py
+python -m pytest -v tests/test_inference.py tests/test_api.py
 ```
+
+### 4. Run the Web Application (FastAPI + Interactive UI)
+
+The repository includes a lightweight web interface (`static/`) integrated with a CPU-only FastAPI backend (`app/main.py`) serving `MNIST_CNN`:
+
+- **Features**:
+  - Interactive HTML5 `<canvas>` drawing pad (mouse & touch) and drag-and-drop image upload (`PNG`, `JPEG`, `WebP`, max `5 MB`, max `4096 x 4096 px`).
+  - Preprocessing mode selector (`mnist` recommended `e_row_p15` pipeline or `baseline`).
+  - Prominent predicted digit, exact `28 x 28` preprocessed CNN input preview, 10-class bar chart explicitly labelled **Softmax output (uncalibrated)**, live API health indicator, and structured error handling (`400`, `413`, `422`, `503`).
+- **Install web-only dependencies** (if not using the full research `requirements.txt`):
+
+```bash
+pip install -r requirements-web.txt
+```
+
+- **Start the application locally from the repository root**:
+
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Once running:
+- **Web Interface**: http://127.0.0.1:8000/
+- **OpenAPI / Swagger Docs**: http://127.0.0.1:8000/docs
+- **API Endpoints**:
+  - `GET /api/health` — returns service status, model loading status (`MNIST_CNN`), device (`cpu`), and available preprocessing modes.
+  - `POST /api/predict` — accepts `multipart/form-data` (`file`, optional `preprocessing_mode` = `"mnist"` or `"baseline"`) and returns `predicted_digit`, 10 uncalibrated `scores` (`0`–`9`), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` PNG), and `model`.
+
+*(Note: A `Dockerfile` is included for CPU-only container deployment, though Docker image build/run has not yet been verified because the Docker Desktop daemon was unavailable locally.)*
 
 To run FNN inference on an MNIST test-set sample:
 
@@ -205,7 +234,7 @@ To run FNN inference on an MNIST test-set sample:
 python inference/predict_mnist_fnn.py
 ```
 
-### 4. Exploratory & Educational Scripts
+### 5. Exploratory & Educational Scripts
 
 See [docs/experiments_overview.md](docs/experiments_overview.md) for the full catalogue of all 51 preserved scripts covering FNN foundations, CNN feature maps, ViT component walkthroughs, ViT attention/PCA analysis, and CLIP zero-shot & layer-wise experiments.
 
@@ -216,8 +245,13 @@ See [docs/experiments_overview.md](docs/experiments_overview.md) for the full ca
 ```text
 mnist-classifier/
 ├── .gitignore
+├── Dockerfile                         # CPU-only container definition for FastAPI + static UI
 ├── README.md
+├── requirements-web.txt               # Production CPU-only web backend dependencies
 ├── requirements.txt
+├── app/
+│   ├── __init__.py
+│   └── main.py                        # FastAPI server (/api/health, /api/predict, static UI)
 ├── checkpoints/
 │   ├── mnist_fnn.pth                  # Trained FNN checkpoint (0.39 MB)
 │   ├── mnist_cnn.pth                  # Trained CNN checkpoint - primary inference model (0.79 MB)
@@ -255,6 +289,10 @@ mnist-classifier/
 │   └── vit.py                         # VisionTransformer
 ├── results/
 │   └── .gitkeep                       # Directory for saved plots and experiment outputs
+├── static/
+│   ├── app.js                         # Canvas drawing, file upload, and API UI logic
+│   ├── index.html                     # Lightweight web interface
+│   └── styles.css                     # Responsive UI styling
 ├── test_images/                       # Sample external images (5 files; qualitative checks)
 │   ├── curved_digit_2.jpg
 │   ├── digit_4_with_a_open_top.jpg
@@ -262,6 +300,7 @@ mnist-classifier/
 │   ├── digit_9.jpg
 │   └── narrow_digit_1.jpg
 ├── tests/
+│   ├── test_api.py                    # Automated FastAPI & static UI pytest suite
 │   └── test_inference.py              # Automated pytest suite for inference & preprocessing
 └── training/
     ├── train_clip_linear_probe.py
@@ -280,4 +319,4 @@ mnist-classifier/
 - **Controlled Ablations & Seeds**: Standardise random seeds, validation splits, data augmentation, and learning-rate schedules across FNN, CNN, and ViT experiments to enable controlled comparisons.
 - **Automated Plot Exporting**: Add `--save-dir results/` options to confusion matrix, feature-map, attention, and CLIP layer-analysis scripts.
 - **Expanded Out-of-Distribution Evaluation**: Collect a clean, non-watermarked genuine external handwritten-digit benchmark and evaluate it with `experiments/cnn/evaluate_handwriting.py`.
-- **Interactive Inference Demo**: Package the primary CNN inference pipeline into a lightweight web interface or API in a future milestone.
+- **Interactive Inference Demo**: Completed locally (`app/main.py` + `static/`); public cloud deployment (e.g., Hugging Face Spaces / Render) and Docker clean-room verification remain for a future deployment phase.

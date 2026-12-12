@@ -8,7 +8,8 @@ import sys
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,7 @@ ALLOWED_IMAGE_FORMATS = frozenset({"PNG", "JPEG", "WEBP"})
 ALLOWED_PREPROCESSING_MODES: tuple[str, ...] = ("mnist", "baseline")
 MODEL_NAME = "MNIST_CNN"
 DEVICE = "cpu"
+STATIC_DIR = PROJECT_ROOT / "static"
 
 
 class HealthResponse(BaseModel):
@@ -99,6 +101,14 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.exception_handler(Exception)

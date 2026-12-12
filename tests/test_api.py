@@ -270,6 +270,24 @@ def test_existing_test_images_regression(filename: str, expected_digit: int) -> 
             assert body["predicted_digit"] == expected_digit
 
 
+def test_frontend_static_assets_served() -> None:
+    with TestClient(app) as client:
+        index_resp = client.get("/")
+        assert index_resp.status_code == 200
+        assert "text/html" in index_resp.headers["content-type"]
+        assert "MNIST Classifier" in index_resp.text
+        assert "Softmax output (uncalibrated)" in index_resp.text
+        assert "/static/app.js" in index_resp.text
+
+        css_resp = client.get("/static/styles.css")
+        assert css_resp.status_code == 200
+        assert "text/css" in css_resp.headers["content-type"]
+
+        js_resp = client.get("/static/app.js")
+        assert js_resp.status_code == 200
+        assert "/api/predict" in js_resp.text
+
+
 def test_api_imports_do_not_load_research_packages() -> None:
     script = (
         "import sys; "

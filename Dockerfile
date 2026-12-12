@@ -15,6 +15,7 @@ COPY models ./models
 COPY inference/preprocessing.py ./inference/preprocessing.py
 COPY inference/predict_image.py ./inference/predict_image.py
 COPY app ./app
+COPY static ./static
 COPY checkpoints/mnist_cnn.pth ./checkpoints/mnist_cnn.pth
 
 RUN chown -R appuser:appuser /app

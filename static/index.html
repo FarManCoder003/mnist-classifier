@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MNIST Classifier — Handwritten Digit Recognition</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <div class="header-main">
+        <div class="title-row">
+          <h1>MNIST Classifier</h1>
+          <span class="badge badge-model">MNIST_CNN</span>
+        </div>
+        <p class="subtitle">Handwritten Digit Recognition using Convolutional Neural Networks</p>
+        <p class="accuracy-note">
+          <strong>98.77%</strong> on the MNIST test set
+          <span class="muted">(reported test-set accuracy, not a guarantee of real-world performance · 206,922 parameters · CPU inference)</span>
+        </p>
+      </div>
+      <div class="header-status">
+        <div id="health-pill" class="health-pill health-checking" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="health-text">Checking API…</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <section class="card input-card" aria-labelledby="input-heading">
+        <div class="card-header">
+          <h2 id="input-heading">Digit Input</h2>
+          <div class="tab-group" role="tablist" aria-label="Input method">
+            <button
+              id="tab-draw"
+              class="tab-btn active"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-draw"
+            >
+              Draw Digit
+            </button>
+            <button
+              id="tab-upload"
+              class="tab-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-upload"
+            >
+              Upload Image
+            </button>
+          </div>
+        </div>
+
+        <div id="panel-draw" class="tab-panel active" role="tabpanel" aria-labelledby="tab-draw">
+          <div class="canvas-stage">
+            <canvas
+              id="draw-canvas"
+              width="280"
+              height="280"
+              aria-label="Handwritten digit drawing canvas"
+            ></canvas>
+          </div>
+          <div class="panel-toolbar">
+            <p class="hint">Draw a single digit (0–9) using mouse or touch on the white pad.</p>
+            <button id="clear-canvas-btn" class="btn btn-secondary btn-sm" type="button">
+              Clear Canvas
+            </button>
+          </div>
+        </div>
+
+        <div id="panel-upload" class="tab-panel" role="tabpanel" aria-labelledby="tab-upload" hidden>
+          <div
+            id="drop-zone"
+            class="drop-zone"
+            tabindex="0"
+            role="button"
+            aria-label="Upload handwritten digit image"
+          >
+            <input
+              id="file-input"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+              hidden
+            />
+            <div id="drop-zone-empty" class="drop-zone-empty">
+              <p class="drop-title">Drop an image here or <span class="link-like">browse files</span></p>
+              <p class="hint">Supported: PNG, JPEG, WebP · Max size: 5 MB · Max dimensions: 4096 × 4096 px</p>
+            </div>
+            <div id="upload-preview-wrap" class="upload-preview-wrap" hidden>
+              <img id="upload-preview" class="upload-preview" alt="Uploaded digit preview" />
+              <div class="upload-meta">
+                <p id="upload-filename" class="upload-filename"></p>
+                <p id="upload-filesize" class="hint"></p>
+                <div class="upload-actions">
+                  <button id="replace-file-btn" class="btn btn-secondary btn-sm" type="button">
+                    Replace Image
+                  </button>
+                  <button id="clear-file-btn" class="btn btn-secondary btn-sm" type="button">
+                    Clear Image
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <fieldset class="mode-fieldset">
+          <legend>Preprocessing Mode</legend>
+          <div class="mode-options">
+            <label class="mode-option">
+              <input type="radio" name="preprocessing_mode" value="mnist" checked />
+              <div>
+                <span class="mode-title">MNIST <span class="tag-rec">recommended</span></span>
+                <span class="mode-desc">
+                  Refined pipeline (e_row_p15): polarity detection, horizontal line suppression, connected-component cleanup, and 20×20 centring.
+                </span>
+              </div>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="preprocessing_mode" value="baseline" />
+              <div>
+                <span class="mode-title">Baseline</span>
+                <span class="mode-desc">
+                  Original comparison approach: unconditional invert and direct 28×28 resize.
+                </span>
+              </div>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+        <div class="action-row">
+          <button id="predict-btn" class="btn btn-primary" type="button">
+            Predict Digit
+          </button>
+          <button id="reset-btn" class="btn btn-secondary" type="button">
+            Clear Result
+          </button>
+        </div>
+      </section>
+
+      <section class="card results-card" aria-labelledby="results-heading">
+        <div class="card-header">
+          <h2 id="results-heading">Prediction Results</h2>
+          <span id="result-meta-badge" class="badge badge-muted" hidden></span>
+        </div>
+
+        <div id="results-empty" class="results-empty">
+          <p>Draw or upload a handwritten digit and click <strong>Predict Digit</strong> to view the CNN prediction, softmax distribution, and exact 28×28 model input.</p>
+        </div>
+
+        <div id="results-content" class="results-content" hidden>
+          <div class="prediction-hero">
+            <div class="predicted-digit-box">
+              <span class="hero-label">Predicted Digit</span>
+              <span id="predicted-digit" class="predicted-digit">—</span>
+            </div>
+            <div class="model-details">
+              <div class="detail-row">
+                <span class="detail-label">Model</span>
+                <span id="result-model" class="detail-value">MNIST_CNN</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Preprocessing</span>
+                <span id="result-mode" class="detail-value">—</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Top Softmax Score</span>
+                <span id="result-top-score" class="detail-value">—</span>
+              </div>
+            </div>
+            <div class="preprocessed-box">
+              <span class="hero-label">28×28 CNN Input</span>
+              <img
+                id="preprocessed-preview"
+                class="preprocessed-preview"
+                width="112"
+                height="112"
+                alt="Exact 28 by 28 preprocessed input sent to CNN"
+              />
+            </div>
+          </div>
+
+          <div class="scores-section">
+            <div class="scores-header">
+              <h3>Softmax output (uncalibrated)</h3>
+              <span class="hint">10 classes (0–9)</span>
+            </div>
+            <p class="calibration-disclaimer">
+              Values below are raw CNN softmax scores (summing to 1.00), not calibrated probabilities of correctness.
+            </p>
+            <div id="scores-chart" class="scores-chart" aria-label="Ten-class softmax score bar chart"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Local FastAPI service · CPU inference · Research &amp; educational ML demo</span>
+      <a href="/docs" target="_blank" rel="noopener noreferrer">OpenAPI Docs (/docs)</a>
+    </footer>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
