@@ -100,28 +100,44 @@ Evaluated head-to-head on the exact same **10,000 MNIST test images** (`evaluati
 
 ### Prerequisites
 
-- Python 3.10+ (developed and tested on **Python 3.14.7**)
-- `git`
+- **Python**: `3.10+` (developed and verified locally — including clean-environment reproducibility — on **Python 3.14.7**; `Dockerfile` targets **`python:3.12-slim`**)
+- **`git`**
+- **Docker Desktop / Docker Engine** *(optional, required only for container builds)*
 
 ### Setup
 
 #### Windows (PowerShell)
 
 ```powershell
+# Full research + web environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+
+# Or minimal CPU-only web backend + UI environment (clean-env verified)
+python -m venv .venv-web
+.\.venv-web\Scripts\Activate.ps1
+pip install -r requirements-web.txt
 ```
 
 #### macOS / Linux
 
 ```bash
+# Full research + web environment
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
+# Or minimal CPU-only web backend + UI environment
+python3 -m venv .venv-web
+source .venv-web/bin/activate
+pip install -r requirements-web.txt
 ```
 
-> **Note on `transformers` version**: The CLIP embedding extraction scripts read `output.pooler_output` from `CLIPModel.get_image_features(...)`, which expects `transformers>=5.0.0` (tested on `transformers==5.27.0`).
+> **Platform notes**:
+> - In a clean isolated Windows Python `3.14.7` virtualenv, `pip install -r requirements-web.txt` installed `torch==2.15.0+cpu`, `numpy==2.5.5`, `pillow==13.0.0`, `fastapi==0.168.0`, `uvicorn==0.56.0`, and `python-multipart==0.0.34` with zero `matplotlib`, `torchvision`, or `transformers` dependencies, and served `/` and all API endpoints cleanly.
+> - `Dockerfile` explicitly installs `torch` from `https://download.pytorch.org/whl/cpu` prior to `requirements-web.txt` so Linux container builds avoid CUDA wheel pulls from PyPI.
+> - **Note on `transformers` version**: The CLIP embedding extraction scripts read `output.pooler_output` from `CLIPModel.get_image_features(...)`, which expects `transformers>=5.0.0` (tested on `transformers==5.27.0`).
 
 ---
 
@@ -226,7 +242,33 @@ Once running:
   - `GET /api/health` — returns service status, model loading status (`MNIST_CNN`), device (`cpu`), and available preprocessing modes.
   - `POST /api/predict` — accepts `multipart/form-data` (`file`, optional `preprocessing_mode` = `"mnist"` or `"baseline"`) and returns `predicted_digit`, 10 uncalibrated `scores` (`0`–`9`), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` PNG), and `model`.
 
-*(Note: A `Dockerfile` is included for CPU-only container deployment, though Docker image build/run has not yet been verified because the Docker Desktop daemon was unavailable locally.)*
+- **Docker Deployment (CPU-only Container)**:
+  - **Files**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, port `8000`, Python-stdlib `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
+  - **Build and run commands**:
+
+```bash
+docker build -t mnist-classifier:phase4 .
+docker run --rm -p 8000:8000 mnist-classifier:phase4
+```
+
+  - **Verification status**:
+    - **Verified locally (`.venv` & isolated clean virtualenv)**: FastAPI lifespan model loading, `GET /`, `GET /static/*`, `GET /api/health`, `GET /docs`, `POST /api/predict` on all 5 `test_images/` in both `mnist` and `baseline` modes, 40/40 pytest tests (`tests/test_inference.py` + `tests/test_api.py`), and browser error-state/recovery checks.
+    - **Not verified in container**: `docker build` and `docker run` could not be executed in Phase 4 because the local Docker Desktop Linux engine daemon was unavailable (`npipe:////./pipe/dockerDesktopLinuxEngine` not found). Inspect and run the commands above in an active Docker environment before public container release.
+
+### Deployment Platform Assessment
+
+| Option | CPU / Memory Fit | Free Tier & Cold Starts | Deployment & Maintenance | Portfolio Suitability |
+|---|---|---|---|---|
+| **Hugging Face Spaces (Docker)** *(Recommended)* | Matches `Dockerfile` (`cpu-basic`, 16 GB RAM, plenty for PyTorch CPU + ~0.79 MB checkpoint) | Free tier with sleep after inactivity; single container cold start loads `MNIST_CNN` once on startup | Very low — deploy directly from the repo `Dockerfile` + `.dockerignore` | Best fit for a public interactive ML portfolio demo |
+| **Conventional Python Container Host** (Render, Fly.io, Railway) | Supports `Dockerfile` / Uvicorn worker on CPU | Free tiers often cap RAM at 512 MB (tight for PyTorch CPU RSS) or sleep/trial-expire | Low — Git-connected Docker build | Viable if RAM >= 1 GB, otherwise tighter than HF Spaces |
+| **Vercel Frontend + Separate FastAPI Backend** | Splits static HTML/JS onto Vercel CDN while backend still needs a separate Python container host | Cross-origin requests require CORS config and separate uptime/sleep behaviour | Higher — two deployments, CORS, and API URL wiring | Unnecessary complexity given `static/` is lightweight and already served same-origin by FastAPI |
+
+### Web & Deployment Limitations
+
+- No built-in HTTP rate limiting or reverse-proxy body cap beyond application-level 5 MB chunked read (`413`) and `4096 x 4096` pixel decompression-bomb guard (`400`); add proxy/edge rate limiting before exposing publicly.
+- Health pill (`GET /api/health`) is checked on page load only (no periodic background polling while idle).
+- Containerised runtime behaviour remains unverified locally until executed with a running Docker daemon.
+- Two preserved files in `test_images/` are watermarked stock graphics (`narrow_digit_1.jpg`, `digit_9.jpg`), and no open-source `LICENSE` file has been added yet.
 
 To run FNN inference on an MNIST test-set sample:
 
@@ -244,6 +286,7 @@ See [docs/experiments_overview.md](docs/experiments_overview.md) for the full ca
 
 ```text
 mnist-classifier/
+├── .dockerignore                      # Excludes .venv, data, results, experiments & non-CNN checkpoints
 ├── .gitignore
 ├── Dockerfile                         # CPU-only container definition for FastAPI + static UI
 ├── README.md

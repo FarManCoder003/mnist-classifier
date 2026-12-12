@@ -1,0 +1,40 @@
+# Virtual environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Git and environment files
+.git/
+.gitignore
+.env
+.env.*
+
+# Datasets, outputs, and tests
+data/
+results/
+experiments/
+evaluation/
+training/
+docs/
+tests/
+test_images/
+
+# Exclude all checkpoints except the production CNN checkpoint
+checkpoints/*
+!checkpoints/mnist_cnn.pth
+
+# Non-runtime documentation and full research requirements
+*.md
+requirements.txt
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
