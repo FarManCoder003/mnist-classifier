@@ -220,7 +220,7 @@ python -m pytest -v tests/test_inference.py tests/test_api.py
 The repository includes a lightweight web interface (`static/`) integrated with a CPU-only FastAPI backend (`app/main.py`) serving `MNIST_CNN`:
 
 - **Features**:
-  - Interactive HTML5 `<canvas>` drawing pad (mouse & touch) and drag-and-drop image upload (`PNG`, `JPEG`, `WebP`, max `5 MB`, max `4096 x 4096 px`).
+  - Interactive HTML5 `<canvas>` drawing pad (mouse & touch) and drag-and-drop image upload (`PNG`, `JPEG`, `WebP`, max `5 MB`, max `2048 x 2048 px`).
   - Preprocessing mode selector (`mnist` recommended `e_row_p15` pipeline or `baseline`).
   - Prominent predicted digit, exact `28 x 28` preprocessed CNN input preview, 10-class bar chart explicitly labelled **Softmax output (uncalibrated)**, live API health indicator, and structured error handling (`400`, `413`, `422`, `503`).
 - **Install web-only dependencies** (if not using the full research `requirements.txt`):
@@ -242,18 +242,18 @@ Once running:
   - `GET /api/health` — returns service status, model loading status (`MNIST_CNN`), device (`cpu`), and available preprocessing modes.
   - `POST /api/predict` — accepts `multipart/form-data` (`file`, optional `preprocessing_mode` = `"mnist"` or `"baseline"`) and returns `predicted_digit`, 10 uncalibrated `scores` (`0`–`9`), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` PNG), and `model`.
 
-- **Docker Deployment (CPU-only Container)**:
-  - **Files**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, port `8000`, Python-stdlib `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
+- **Docker Deployment (CPU-only Container / Render Free Ready)**:
+  - **Files**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `exec uvicorn` bound to `0.0.0.0:${PORT:-8000}` with `--workers 1 --proxy-headers --limit-concurrency 2`, and `$PORT`-aware `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
   - **Build and run commands**:
 
 ```bash
-docker build -t mnist-classifier:phase4 .
-docker run --rm -p 8000:8000 mnist-classifier:phase4
+docker build -t mnist-classifier:render-test .
+docker run --rm --memory=512m --memory-swap=512m --cpus=0.5 -e PORT=10000 -p 10000:10000 mnist-classifier:render-test
 ```
 
   - **Verification status**:
     - **Verified locally (`.venv` & isolated clean virtualenv)**: FastAPI lifespan model loading, `GET /`, `GET /static/*`, `GET /api/health`, `GET /docs`, `POST /api/predict` on all 5 `test_images/` in both `mnist` and `baseline` modes, 40/40 pytest tests (`tests/test_inference.py` + `tests/test_api.py`), and browser error-state/recovery checks.
-    - **Not verified in container**: `docker build` and `docker run` could not be executed in Phase 4 because the local Docker Desktop Linux engine daemon was unavailable (`npipe:////./pipe/dockerDesktopLinuxEngine` not found). Inspect and run the commands above in an active Docker environment before public container release.
+    - **Verified in Linux container (`python:3.12-slim`) under 512 MB RAM (`PORT=10000`)**: Confirmed non-root `appuser`, `exec uvicorn` as PID 1, `healthy` Docker healthcheck, `GET /`, `/static/*`, `/api/health`, `2048 x 2048` prediction acceptance (`200`), `2049 x 2049` rejection (`400`), clean SIGTERM exit (`0`), and `284.4 MiB` cgroup peak memory with `OOMKilled=false`.
 
 ### Deployment Platform Assessment
 
@@ -265,9 +265,8 @@ docker run --rm -p 8000:8000 mnist-classifier:phase4
 
 ### Web & Deployment Limitations
 
-- No built-in HTTP rate limiting or reverse-proxy body cap beyond application-level 5 MB chunked read (`413`) and `4096 x 4096` pixel decompression-bomb guard (`400`); add proxy/edge rate limiting before exposing publicly.
+- No built-in HTTP rate limiting or reverse-proxy body cap beyond application-level 5 MB chunked read (`413`), `2048 x 2048` pixel decompression-bomb guard (`400`, sized for 512 MB RAM containers after a `4096 x 4096` input OOM-killed under a strict 512 MB cgroup limit), and Uvicorn `--limit-concurrency 2`; add proxy/edge rate limiting before exposing publicly.
 - Health pill (`GET /api/health`) is checked on page load only (no periodic background polling while idle).
-- Containerised runtime behaviour remains unverified locally until executed with a running Docker daemon.
 - Two preserved files in `test_images/` are watermarked stock graphics (`narrow_digit_1.jpg`, `digit_9.jpg`), and no open-source `LICENSE` file has been added yet.
 
 To run FNN inference on an MNIST test-set sample:

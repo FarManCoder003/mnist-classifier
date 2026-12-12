@@ -25,7 +25,7 @@ from inference.predict_image import (
 from inference.preprocessing import EmptyImageError, ImageValidationError
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-MAX_IMAGE_DIMENSION = 4096
+MAX_IMAGE_DIMENSION = 2048
 MAX_IMAGE_PIXELS = MAX_IMAGE_DIMENSION * MAX_IMAGE_DIMENSION
 UPLOAD_CHUNK_SIZE = 64 * 1024
 

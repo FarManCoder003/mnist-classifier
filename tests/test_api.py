@@ -15,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import app.main as app_main
-from app.main import MAX_UPLOAD_BYTES, app
+from app.main import MAX_IMAGE_DIMENSION, MAX_UPLOAD_BYTES, app
 from models.cnn import MNIST_CNN
 
 
@@ -200,16 +200,31 @@ def test_oversized_upload_rejected() -> None:
 
 
 def test_excessive_image_dimensions_rejected() -> None:
-    huge_img = Image.new("L", (5000, 5000), color=255)
-    raw = encode_image_bytes(huge_img, "PNG")
-    assert len(raw) < MAX_UPLOAD_BYTES
+    accepted_img = Image.new("L", (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION), color=255)
+    draw = ImageDraw.Draw(accepted_img)
+    draw.line([(900, 350), (900, 1700)], fill=0, width=120)
+    ok_raw = encode_image_bytes(accepted_img, "PNG")
+    assert len(ok_raw) < MAX_UPLOAD_BYTES
+
+    rejected_img = Image.new("L", (MAX_IMAGE_DIMENSION + 1, MAX_IMAGE_DIMENSION + 1), color=255)
+    bad_raw = encode_image_bytes(rejected_img, "PNG")
+    assert len(bad_raw) < MAX_UPLOAD_BYTES
+
     with TestClient(app) as client:
-        resp = client.post(
+        ok_resp = client.post(
             "/api/predict",
-            files={"file": ("5000x5000.png", raw, "image/png")},
+            files={"file": ("2048x2048.png", ok_raw, "image/png")},
+            data={"preprocessing_mode": "mnist"},
         )
-        assert resp.status_code == 400
-        assert "dimensions" in resp.json()["detail"].lower()
+        assert ok_resp.status_code == 200
+        assert_valid_predict_payload(ok_resp.json(), "mnist")
+
+        bad_resp = client.post(
+            "/api/predict",
+            files={"file": ("2049x2049.png", bad_raw, "image/png")},
+        )
+        assert bad_resp.status_code == 400
+        assert "dimensions" in bad_resp.json()["detail"].lower()
 
 
 def test_invalid_preprocessing_mode_rejected() -> None:
