@@ -68,6 +68,8 @@ Evaluated head-to-head on the exact same **10,000 MNIST test images** (`evaluati
 | **Both incorrect** | 44 | 0.44% |
 | **Total** | **10,000** | **100.00%** |
 
+- **Phase 5 Statistical & Deployment Summary** ([docs/cnn_vs_clip_evaluation.md](docs/cnn_vs_clip_evaluation.md)): On the 10,000-image MNIST test set (`evaluation/phase5_cnn_vs_clip.py`), `MNIST_CNN` outperforms the frozen CLIP linear probe by **`+0.98` percentage points** (a statistically significant difference: exact McNemar $p = 8.41 \times 10^{-10}$, paired bootstrap 95% CI `[+0.67, +1.29]` pp), with lower Brier score/ECE and **`170.1×` faster** single-image end-to-end CPU inference than the full CLIP image pathway (`0.419 ms` vs. `71.206 ms` median). Softmax outputs remain uncalibrated model scores, and these findings apply to the MNIST test distribution rather than general real-world handwriting.
+
 ### External Handwritten-Digit Image Testing & Preprocessing Validation
 
 - **Production Default Preprocessing (`--preprocess mnist`, validated `e_row_p15`)**: Reuses `experiments.cnn.preprocessing_refined.preprocess_mnist_refined()` with:
@@ -324,6 +326,7 @@ mnist-classifier/
 │   ├── mnist_vit.pth                  # Trained ViT checkpoint (0.15 MB)
 │   └── clip_linear_classifier.pth     # Trained CLIP linear probe head (0.02 MB)
 ├── docs/
+│   ├── cnn_vs_clip_evaluation.md      # Phase 5.2 statistical, calibration & latency report
 │   ├── experiments_overview.md        # Detailed guide to every script & experiment
 │   ├── preprocessing_refinement_study.md  # Experiments D, E & 7-way combined evaluation
 │   └── preprocessing_robustness_study.md  # Experiments A, B & C robustness study
@@ -335,7 +338,8 @@ mnist-classifier/
 │   ├── confusion_matrix_vit.py
 │   ├── evaluate_cnn.py
 │   ├── evaluate_fnn.py
-│   └── evaluate_vit.py
+│   ├── evaluate_vit.py
+│   └── phase5_cnn_vs_clip.py          # Phase 5.2 reproducible CNN vs CLIP evaluation suite
 ├── experiments/
 │   ├── clip/                          # Contrastive learning, zero-shot, prompt & layer analyses
 │   ├── cnn/                           # Feature maps & preprocessing robustness experiments
@@ -367,6 +371,7 @@ mnist-classifier/
 │   └── narrow_digit_1.jpg
 ├── tests/
 │   ├── test_api.py                    # Automated FastAPI & static UI pytest suite
+│   ├── test_evaluation_metrics.py     # Automated unit tests for Phase 5.2 statistical metrics
 │   └── test_inference.py              # Automated pytest suite for inference & preprocessing
 └── training/
     ├── train_clip_linear_probe.py

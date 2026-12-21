@@ -1,0 +1,26 @@
+{
+  "n_samples": 10000,
+  "n_resamples": 10000,
+  "seed": 42,
+  "paired_shared_indices": true,
+  "accuracy_diff": {
+    "observed": 0.009800000000000031,
+    "observed_pp": 0.9800000000000031,
+    "bootstrap_mean_pp": 0.97703,
+    "bootstrap_std_pp": 0.15937766224889358,
+    "ci_95_low": 0.006697500000000002,
+    "ci_95_high": 0.0129,
+    "ci_95_low_pp": 0.6697500000000002,
+    "ci_95_high_pp": 1.29
+  },
+  "macro_f1_diff": {
+    "observed": 0.009820946403205633,
+    "observed_pp": 0.9820946403205633,
+    "bootstrap_mean_pp": 0.9795631333541648,
+    "bootstrap_std_pp": 0.16082450266322654,
+    "ci_95_low": 0.006658680363003855,
+    "ci_95_high": 0.01294000545512103,
+    "ci_95_low_pp": 0.6658680363003855,
+    "ci_95_high_pp": 1.294000545512103
+  }
+}

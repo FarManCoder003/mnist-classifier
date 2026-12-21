@@ -1,0 +1,35 @@
+{
+  "device": "cpu",
+  "stratified_subset_size": 200,
+  "cnn_warmup_iters": 10,
+  "clip_warmup_iters": 5,
+  "workloads": {
+    "cnn_end_to_end": {
+      "description": "PIL image -> transforms.ToTensor() -> MNIST_CNN -> softmax (batch=1)",
+      "mean_ms": 0.4628354971646331,
+      "median_ms": 0.4186999867670238,
+      "p95_ms": 0.6470049789641052,
+      "min_ms": 0.31460000900551677,
+      "max_ms": 1.3976999907754362,
+      "full_10k_batch128_seconds": 2.144845499948133
+    },
+    "clip_cached_head_only": {
+      "description": "Pre-extracted 512-dim cached embedding -> nn.Linear(512, 10) -> softmax (batch=1; excludes vision backbone)",
+      "mean_ms": 0.03475899837212637,
+      "median_ms": 0.03619998460635543,
+      "p95_ms": 0.041465021786279956,
+      "min_ms": 0.02239999594166875,
+      "max_ms": 0.05819997750222683,
+      "full_10k_batch128_seconds": 0.0048331000143662095
+    },
+    "clip_full_image_pathway": {
+      "description": "PIL image -> CLIPProcessor (224x224 RGB + norm) -> CLIP vision_model + visual_projection -> nn.Linear(512, 10) -> softmax (batch=1)",
+      "mean_ms": 70.46322250040248,
+      "median_ms": 71.20550001855008,
+      "p95_ms": 78.12508999777492,
+      "min_ms": 56.24910001643002,
+      "max_ms": 93.02839997690171
+    }
+  },
+  "full_clip_vs_cnn_median_ratio": 170.06329655837985
+}

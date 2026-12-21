@@ -1,0 +1,59 @@
+{
+  "versions": {
+    "python": "3.14.7",
+    "torch": "2.15.0+cpu",
+    "numpy": "2.5.5",
+    "transformers": "5.27.0"
+  },
+  "configuration": {
+    "dataset": "torchvision.datasets.MNIST(train=False)",
+    "num_test_samples": 10000,
+    "shuffle": false,
+    "device": "cpu",
+    "batch_size": 128,
+    "seed": 42,
+    "bootstrap_resamples": 10000,
+    "latency_stratified_samples": 200,
+    "cnn_preprocessing": "28x28 grayscale transforms.ToTensor() in [0, 1]",
+    "clip_preprocessing": "PIL -> CLIPProcessor('openai/clip-vit-base-patch32') -> pooler_output (512-dim)"
+  },
+  "artifact_sha256": {
+    "checkpoints/mnist_cnn.pth": "8930f1eb543b335b16b78852de3946f24732cd5f19b05805aa75214b067c7a6e",
+    "checkpoints/clip_linear_classifier.pth": "c0af698d0251ebb2be49e178a8e533e00cc5fe0c10f025a140fa32a69666d943",
+    "checkpoints/clip_test_embeddings.pth": "a17c6f02ca57c46cbc824d929be48f532556f1acd7ba8379666915b2a7387bac"
+  },
+  "clip_cache_verification": {
+    "embedding_shape": [
+      10000,
+      512
+    ],
+    "embedding_dtype": "torch.float32",
+    "labels_match_mnist_exact": true,
+    "spot_check_count": 20,
+    "spot_check_indices": [
+      823,
+      912,
+      1034,
+      1805,
+      3632,
+      4264,
+      4308,
+      4622,
+      5021,
+      5269,
+      5329,
+      6404,
+      6878,
+      7206,
+      7488,
+      7752,
+      7767,
+      7866,
+      8101,
+      8474
+    ],
+    "max_abs_diff": 1.9073486328125e-06,
+    "mean_abs_diff": 1.2438249541446567e-08,
+    "min_cosine_similarity": 0.9999995231628418
+  }
+}
