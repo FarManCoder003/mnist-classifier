@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "app/main.py": {
+      "excludeFiles": "{tests/**,experiments/**,evaluation/**,training/**,docs/**,results/**,test_images/**,data/**,checkpoints/mnist_fnn.pth,checkpoints/mnist_vit.pth,checkpoints/clip_linear_classifier.pth,checkpoints/clip_test_embeddings.pth}"
+    }
+  }
+}
