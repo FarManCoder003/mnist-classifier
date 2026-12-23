@@ -2,9 +2,9 @@
 
 An educational and experimental PyTorch machine learning repository exploring handwritten-digit classification across four model families — **Feedforward Neural Network (FNN)**, **Convolutional Neural Network (CNN)**, **Vision Transformer (ViT)**, and **Contrastive Language-Image Pretraining (CLIP)** — alongside representation analysis, error comparison, external handwritten-digit image inference, and a containerised FastAPI web demo.
 
-- **Live Demo (Render Free)**: https://mnist-classifier-8f3d.onrender.com *(deployed from commit `e0e9828`; free-tier instances spin down when idle, so initial requests may incur a cold-start delay with no guaranteed uptime or response-time SLA)*
+- **Live Demo (Vercel Hobby)**: https://mnist-classifier-phi.vercel.app *(deployed from commit `a36248f` on Fluid Compute, `2 GB` RAM / `1 vCPU`, Python `3.12`; idle instances scale to zero so initial requests may incur a cold-start delay with no guaranteed uptime or response-time SLA)*
 - **Primary Model**: `MNIST_CNN` (`206,922` parameters, **98.77%** verified MNIST test accuracy)
-- **Technologies Used**: PyTorch (CPU inference & training), NumPy, Pillow, FastAPI, Uvicorn, Vanilla HTML5/CSS3/JavaScript (`<canvas>`), Docker (`python:3.12-slim`), and Hugging Face `transformers` + `torchvision` (research/CLIP scripts)
+- **Technologies Used**: PyTorch (CPU inference & training), NumPy, Pillow, FastAPI, Uvicorn, Vanilla HTML5/CSS3/JavaScript (`<canvas>`), Vercel Functions (Fluid Compute), Docker (`python:3.12-slim`), and Hugging Face `transformers` + `torchvision` (research/CLIP scripts)
 
 ## Research & Learning Objectives
 
@@ -241,34 +241,34 @@ pip install -r requirements-web.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Once running locally (or against the live deployment at https://mnist-classifier-8f3d.onrender.com):
-- **Web Interface**: http://127.0.0.1:8000/ (Live: https://mnist-classifier-8f3d.onrender.com/)
-- **OpenAPI / Swagger Docs**: http://127.0.0.1:8000/docs (Live: https://mnist-classifier-8f3d.onrender.com/docs)
+Once running locally (or against the live deployment at https://mnist-classifier-phi.vercel.app):
+- **Web Interface**: http://127.0.0.1:8000/ (Live: https://mnist-classifier-phi.vercel.app/)
+- **OpenAPI / Swagger Docs**: http://127.0.0.1:8000/docs (Live: https://mnist-classifier-phi.vercel.app/docs)
 - **API Endpoints**:
   - `GET /api/health` — returns service status (`"ok"` / `"unavailable"`), `model_loaded`, `model` (`"MNIST_CNN"`), `device` (`"cpu"`), and `preprocessing_modes` (`["mnist", "baseline"]`).
-  - `POST /api/predict` — accepts `multipart/form-data` (`file` in PNG/JPEG/WebP up to `5 MB` and `2048 x 2048 px`, plus optional `preprocessing_mode` = `"mnist"` [default, `e_row_p15`] or `"baseline"`). Returns `predicted_digit`, 10 uncalibrated softmax `scores` (`0`–`9`, not calibrated correctness probabilities), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` grayscale PNG), and `model`.
+  - `POST /api/predict` — accepts `multipart/form-data` (`file` in PNG/JPEG/WebP up to `5 MB` locally / `4.5 MB` Vercel request-body cap, and `2048 x 2048 px`, plus optional `preprocessing_mode` = `"mnist"` [default, `e_row_p15`] or `"baseline"`). Returns `predicted_digit`, 10 uncalibrated softmax `scores` (`0`–`9`, not calibrated correctness probabilities), `preprocessing_mode`, base64 `preprocessed_image` (`28 x 28` grayscale PNG), and `model`.
 
 - **Example API Usage**:
 
 ```bash
 # Check backend health and model status
-curl -s https://mnist-classifier-8f3d.onrender.com/api/health
+curl -s https://mnist-classifier-phi.vercel.app/api/health
 
 # Run CNN inference using the default MNIST-aligned preprocessing ('mnist' / e_row_p15)
-curl -s -X POST https://mnist-classifier-8f3d.onrender.com/api/predict \
+curl -s -X POST https://mnist-classifier-phi.vercel.app/api/predict \
   -F "file=@test_images/digit_7_with_a_crossbar.jpg" \
   -F "preprocessing_mode=mnist"
 
 # Compare with baseline preprocessing ('baseline')
-curl -s -X POST https://mnist-classifier-8f3d.onrender.com/api/predict \
+curl -s -X POST https://mnist-classifier-phi.vercel.app/api/predict \
   -F "file=@test_images/digit_7_with_a_crossbar.jpg" \
   -F "preprocessing_mode=baseline"
 ```
 
-- **Docker & Render Deployment Architecture**:
-  - **Container**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `exec uvicorn` bound to `0.0.0.0:${PORT:-8000}` with `--workers 1 --proxy-headers --limit-concurrency 2`, `$PORT`-aware `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
-  - **Render Free Web Service**: Runs a single Uvicorn worker on CPU within Render Free's `512 MB` RAM limit, loading `checkpoints/mnist_cnn.pth` (`0.79 MB`) once at FastAPI `lifespan` startup and probing `/api/health`.
-  - **Build and run commands**:
+- **Deployment Architecture (Vercel Hobby + Portable Docker)**:
+  - **Vercel Hobby (`$0`, Active Live Deployment)**: Native Python `3.12` FastAPI Function running on **Fluid Compute** (`2 GB` RAM / `1 vCPU`, `300s` max duration, `iad1` region), configured via [pyproject.toml](pyproject.toml) (CPU-only `torch` index + `entrypoint = "app.main:app"`), [vercel.json](vercel.json) (`fluid: true` + `excludeFiles`), and [.vercelignore](.vercelignore), with `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` (Large Functions beta, up to `5 GB` bundle), `OMP_NUM_THREADS=1`, and `MKL_NUM_THREADS=1`. `checkpoints/mnist_cnn.pth` (`0.79 MB`) is loaded once at FastAPI `lifespan` startup.
+  - **Portable Docker Container (Optional Local / Self-Host)**: [Dockerfile](Dockerfile) (`python:3.12-slim`, non-root `appuser`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `exec uvicorn` bound to `0.0.0.0:${PORT:-8000}` with `--workers 1 --proxy-headers --limit-concurrency 2`, `$PORT`-aware `HEALTHCHECK`) and [.dockerignore](.dockerignore) (excludes `.venv/`, `data/`, `results/`, experiments, tests, and non-CNN checkpoints).
+  - **Build and run Docker locally**:
 
 ```bash
 docker build -t mnist-classifier:render-test .
@@ -276,24 +276,24 @@ docker run --rm --memory=512m --memory-swap=512m --cpus=0.5 -e PORT=10000 -p 100
 ```
 
   - **Verification status**:
-    - **Local environment (`.venv` & isolated clean virtualenv)**: Verified FastAPI lifespan loading, `GET /`, `GET /static/*`, `GET /api/health`, `GET /docs`, `POST /api/predict` on all 5 `test_images/` in both modes, `40/40` pytest tests (`tests/test_inference.py` + `tests/test_api.py`), and browser error-state/recovery checks.
+    - **Local environment (`.venv` & isolated clean virtualenv)**: Verified FastAPI lifespan loading, `GET /`, `GET /static/*`, `GET /api/health`, `GET /docs`, `POST /api/predict` on all 5 `test_images/` in both modes, `46/46` pytest tests (`tests/test_api.py`, `tests/test_evaluation_metrics.py`, `tests/test_inference.py`), and browser error-state/recovery checks.
     - **Linux Docker (`python:3.12-slim`, `512 MB` RAM, `PORT=10000`)**: Verified non-root `appuser`, `exec uvicorn` as PID 1, `healthy` Docker healthcheck, `GET /`, `/static/*`, `/api/health`, `2048 x 2048` prediction acceptance (`200`), `2049 x 2049` rejection (`400`), clean SIGTERM exit (`0`), `284.4 MiB` cgroup peak memory with `OOMKilled=false`, and `40/40` pytest tests inside the container when test fixtures are mounted.
-    - **Live Render (`https://mnist-classifier-8f3d.onrender.com`, commit `e0e9828`)**: Verified `GET /api/health` (`200`), `GET /` (`200`), `GET /static/styles.css` (`200`), `GET /static/app.js` (`200`), `GET /docs` (`200`), and all `10` sequential `POST /api/predict` requests across the `5` preserved `test_images/` (`mnist` and `baseline` modes: `10/10` expected digits matched, `10` scores summing to `1.000000`, `28 x 28` grayscale previews). *(Qualitative sanity check only — 5 preserved images do not constitute a statistically representative real-world accuracy benchmark.)*
+    - **Live Vercel (`https://mnist-classifier-phi.vercel.app`, commit `a36248f`)**: Verified `GET /api/health` (`200`), `GET /` (`200`), `GET /static/styles.css` (`200`), `GET /static/app.js` (`200`), `GET /docs` (`200`), and all `10` sequential `POST /api/predict` requests across the `5` preserved `test_images/` (`mnist` and `baseline` modes: `10/10` expected digits matched, `10` scores summing to `1.000000`, `28 x 28` grayscale previews). *(Qualitative sanity check only — 5 preserved images do not constitute a statistically representative real-world accuracy benchmark.)*
 
 ### Deployment Platform Assessment
 
 | Option | CPU / Memory Fit | Free Tier & Cold Starts | Deployment & Maintenance | Portfolio Suitability |
 |---|---|---|---|---|
-| **Render Free (Docker)** *(Current Live Deployment)* | Runs within `512 MB` RAM using `--workers 1`, `--limit-concurrency 2`, single-threaded BLAS/OMP, and `2048 x 2048` cap (`284.4 MiB` measured peak) | Free tier sleeps after inactivity (cold start reloads PyTorch + checkpoint); initial requests have no uptime or latency SLA | Low — deploys directly from [Dockerfile](Dockerfile) + [.dockerignore](.dockerignore) | Active live portfolio demo |
+| **Vercel Hobby (Fluid Compute)** *(Current Live Deployment)* | Native FastAPI Python `3.12` with `2 GB` RAM / `1 vCPU` and `5 GB` Large Functions bundle (`VERCEL_SUPPORT_LARGE_FUNCTIONS=1`) | `$0/month` Hobby tier; scales to zero when idle (cold start reloads PyTorch + checkpoint); `4.5 MB` request body limit | Very low — auto-deploys from GitHub via [pyproject.toml](pyproject.toml) + [vercel.json](vercel.json) | Active live portfolio demo |
 | **Hugging Face Spaces (Docker)** | `cpu-basic` (`16 GB` RAM) provides larger headroom if PyTorch workloads grow | Free tier with sleep after inactivity; single container cold start | Very low — deploys directly from [Dockerfile](Dockerfile) | Strong alternative if higher RAM headroom is needed |
-| **Vercel Frontend + Separate FastAPI Backend** | Splits static assets onto CDN while FastAPI still requires an external Python host | Cross-origin requests require CORS config and separate sleep/cold-start states | Higher — two deployments, CORS, and API URL wiring | Unnecessary complexity given `static/` is lightweight and served same-origin |
+| **Render Free (Docker)** *(Retired)* | `512 MB` RAM requires `--workers 1`, `--limit-concurrency 2`, and `2048 x 2048` cap (`284.4 MiB` measured peak) | Free tier sleeps after inactivity with tighter RAM headroom than Vercel Hobby | Low — deploys directly from [Dockerfile](Dockerfile) | Superseded by Vercel Hobby (`4×` RAM headroom) |
 
 ### Web & Deployment Limitations
 
-- **Cold starts & no SLA**: Render Free instances sleep after inactivity, causing temporary cold-start delays (and brief `503` responses on `/api/health` until `MNIST_CNN` finishes loading at startup); no guaranteed uptime or response-time SLA applies.
-- **Strict concurrency cap (`--limit-concurrency 2`) & `HEAD / -> 405`**: Intentional backpressure protects the `512 MB` RAM limit against concurrent large uploads (`Exceeded concurrency limit` warnings if burst traffic overlaps); `GET /` does not register `HEAD`, so external `HEAD /` probes receive `405` without affecting `GET /` or `/api/health`.
+- **Scale-to-zero cold starts & no SLA**: Vercel Hobby instances scale to zero after inactivity, causing temporary cold-start delays while Python, PyTorch, and `MNIST_CNN` load; no guaranteed uptime or response-time SLA applies.
+- **Payload & concurrency limits**: Vercel Functions enforce a **`4.5 MB` request/response body cap** (while [app/main.py](app/main.py) and [static/app.js](static/app.js) allow up to `5 MB` locally). In Docker deployments, `--limit-concurrency 2` protects `512 MB` RAM hosts against concurrent large uploads.
 - **Uncalibrated scores & qualitative samples**: Softmax values returned by `/api/predict` are raw uncalibrated scores, and the 5 `test_images/` files are a qualitative check (2 files — `narrow_digit_1.jpg` and `digit_9.jpg` — are watermarked stock graphics), not a statistical benchmark.
-- **No built-in rate limiting & licensing**: Only upload size (`5 MB`), pixel dimensions (`2048 x 2048`), and `--limit-concurrency 2` are enforced at the app layer; no open-source `LICENSE` file has been added yet.
+- **No built-in rate limiting & licensing**: Only upload size, pixel dimensions (`2048 x 2048`), and platform/container limits apply; no open-source `LICENSE` file has been added yet.
 
 To run FNN inference on an MNIST test-set sample:
 
@@ -313,10 +313,13 @@ See [docs/experiments_overview.md](docs/experiments_overview.md) for the full ca
 mnist-classifier/
 ├── .dockerignore                      # Excludes .venv, data, results, experiments & non-CNN checkpoints
 ├── .gitignore
+├── .vercelignore                      # Excludes research/test/data & non-CNN checkpoints from Vercel
 ├── Dockerfile                         # CPU-only container definition for FastAPI + static UI
+├── pyproject.toml                     # Vercel Python 3.12 FastAPI config & CPU-only PyTorch source
 ├── README.md
 ├── requirements-web.txt               # Production CPU-only web backend dependencies
 ├── requirements.txt
+├── vercel.json                        # Vercel Fluid Compute & excludeFiles config
 ├── app/
 │   ├── __init__.py
 │   └── main.py                        # FastAPI server (/api/health, /api/predict, static UI)
@@ -390,4 +393,4 @@ mnist-classifier/
 - **Controlled Ablations & Seeds**: Standardise random seeds, validation splits, data augmentation, and learning-rate schedules across FNN, CNN, and ViT experiments to enable controlled comparisons.
 - **Automated Plot Exporting**: Add `--save-dir results/` options to confusion matrix, feature-map, attention, and CLIP layer-analysis scripts.
 - **Expanded Out-of-Distribution Evaluation**: Collect a clean, non-watermarked genuine external handwritten-digit benchmark and evaluate it with `experiments/cnn/evaluate_handwriting.py`.
-- **Interactive Inference Demo**: Completed locally (`app/main.py` + `static/`), verified in a `512 MB` Linux Docker container, and deployed live on Render Free (`https://mnist-classifier-8f3d.onrender.com`). Adding a UI screenshot to the README and an open-source `LICENSE` remain for a future portfolio polish step.
+- **Interactive Inference Demo**: Completed locally (`app/main.py` + `static/`), verified in a `512 MB` Linux Docker container, and deployed live on Vercel Hobby (`https://mnist-classifier-phi.vercel.app`). Adding a UI screenshot to the README and an open-source `LICENSE` remain for a future portfolio polish step.
